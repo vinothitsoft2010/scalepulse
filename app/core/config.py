@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     database_url: str | None = None
     admin_token: SecretStr | None = None
     redis_url: str | None = None
+    redis_max_connections: int = Field(default=256, ge=1, le=10_000)
     rate_limit_enabled: bool = True
     api_key_pepper: SecretStr | None = None
 

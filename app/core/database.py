@@ -14,7 +14,7 @@ async def check_database(engine: AsyncEngine) -> None:
         await connection.execute(text("SELECT 1"))
 
 
-def create_redis_client(redis_url: str | None) -> Redis | None:
+def create_redis_client(redis_url: str | None, max_connections: int = 256) -> Redis | None:
     if redis_url is None:
         return None
     return Redis.from_url(
@@ -23,4 +23,5 @@ def create_redis_client(redis_url: str | None) -> Redis | None:
         socket_connect_timeout=1,
         socket_timeout=1,
         health_check_interval=30,
+        max_connections=max_connections,
     )

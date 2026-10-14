@@ -9,14 +9,21 @@ HOST ?= http://localhost:$(PORT)
 NAME ?= baseline
 PROCESSES ?= 4
 DATABASE_URL ?= postgresql+psycopg://scalepulse:local-only-change-this@localhost:5432/scalepulse
+REDIS_URL ?= redis://localhost:6379/0
 
 install:
 	uv sync
 
 run:
+	@set -a; if [ -f .env ]; then . ./.env; fi; set +a; \
+	SCALEPULSE_DATABASE_URL="$${SCALEPULSE_DATABASE_URL:-$(DATABASE_URL)}" \
+	SCALEPULSE_REDIS_URL="$${SCALEPULSE_REDIS_URL:-$(REDIS_URL)}" \
 	uv run uvicorn app.main:app --reload --host 0.0.0.0 --port $(PORT)
 
 run-prod:
+	@set -a; if [ -f .env ]; then . ./.env; fi; set +a; \
+	SCALEPULSE_DATABASE_URL="$${SCALEPULSE_DATABASE_URL:-$(DATABASE_URL)}" \
+	SCALEPULSE_REDIS_URL="$${SCALEPULSE_REDIS_URL:-$(REDIS_URL)}" \
 	uv run uvicorn app.main:app --host 0.0.0.0 --port $(PORT) --workers $(WORKERS) --no-access-log
 
 test:

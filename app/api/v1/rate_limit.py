@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import logging
 from math import ceil
 from typing import Annotated
 
@@ -14,6 +15,8 @@ from app.core.rate_limit import (
     RedisSlidingWindowLimiter,
 )
 from app.repositories import admin as repository
+
+logger = logging.getLogger(__name__)
 
 
 async def enforce_rate_limit(
@@ -58,7 +61,11 @@ async def enforce_rate_limit(
             decision = await limiter.check(digest_hex)
     except HTTPException:
         raise
-    except (RedisError, SQLAlchemyError) as error:
+    except RedisError as error:
+        logger.error("Redis rate-limit operation failed (%s)", type(error).__name__)
+        raise HTTPException(status_code=503, detail="rate_limiter_unavailable") from error
+    except SQLAlchemyError as error:
+        logger.error("PostgreSQL rate-limit lookup failed (%s)", type(error).__name__)
         raise HTTPException(status_code=503, detail="rate_limiter_unavailable") from error
 
     if decision.status == -1:

@@ -20,7 +20,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         engine: AsyncEngine | None = create_database_engine(settings.database_url)
-        redis_client: Redis | None = create_redis_client(settings.redis_url)
+        redis_client: Redis | None = create_redis_client(
+            settings.redis_url, settings.redis_max_connections
+        )
         app.state.database_engine = engine
         app.state.redis_client = redis_client
         app.state.rate_limiter = (
