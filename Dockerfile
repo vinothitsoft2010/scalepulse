@@ -5,11 +5,14 @@ COPY --from=ghcr.io/astral-sh/uv:0.12 /uv /bin/uv
 
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
-    UV_PYTHON_DOWNLOADS=never
+    UV_PYTHON_DOWNLOADS=never \
+    UV_NO_EDITABLE=1
 
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-dev --no-install-project
+COPY services ./services
+COPY packages ./packages
+RUN uv sync --frozen --no-dev --package scalepulse-gateway --no-editable
 
 
 FROM python:3.12-slim AS runtime
@@ -23,7 +26,7 @@ RUN groupadd --system app && useradd --system --gid app --no-create-home app
 
 WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
-COPY app ./app
+COPY services/gateway/app ./app
 
 USER app
 EXPOSE 8000

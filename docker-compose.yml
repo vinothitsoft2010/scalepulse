@@ -1,6 +1,8 @@
 services:
   gateway:
-    build: .
+    build:
+      context: .
+      dockerfile: services/gateway/Dockerfile
     image: scalepulse/gateway:0.1.0
     container_name: scalepulse-gateway
     ports:
@@ -14,10 +16,49 @@ services:
       SCALEPULSE_RATE_LIMIT_ENABLED: ${SCALEPULSE_RATE_LIMIT_ENABLED:-true}
       SCALEPULSE_ADMIN_TOKEN: ${SCALEPULSE_ADMIN_TOKEN:-}
       SCALEPULSE_API_KEY_PEPPER: ${SCALEPULSE_API_KEY_PEPPER:-}
+      SCALEPULSE_TELEMETRY_ENABLED: ${SCALEPULSE_TELEMETRY_ENABLED:-false}
+      SCALEPULSE_INGEST_URL: http://ingest:8010
+      SCALEPULSE_INGEST_TOKEN: ${SCALEPULSE_INGEST_TOKEN:-}
+      SCALEPULSE_TELEMETRY_QUEUE_SIZE: ${SCALEPULSE_TELEMETRY_QUEUE_SIZE:-4096}
+      SCALEPULSE_TELEMETRY_BATCH_SIZE: ${SCALEPULSE_TELEMETRY_BATCH_SIZE:-200}
+      SCALEPULSE_TELEMETRY_FLUSH_INTERVAL_MS: ${SCALEPULSE_TELEMETRY_FLUSH_INTERVAL_MS:-100}
     depends_on:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  ingest:
+    build:
+      context: .
+      dockerfile: services/ingest/Dockerfile
+    image: scalepulse/ingest:0.1.0
+    ports:
+      - "127.0.0.1:8010:8010"
+    environment:
+      SCALEPULSE_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-scalepulse}:${POSTGRES_PASSWORD:-local-only-change-this}@postgres:5432/${POSTGRES_DB:-scalepulse}
+      SCALEPULSE_INGEST_TOKEN: ${SCALEPULSE_INGEST_TOKEN:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  query:
+    build:
+      context: .
+      dockerfile: services/query/Dockerfile
+    image: scalepulse/query:0.1.0
+    ports:
+      - "127.0.0.1:8020:8020"
+    environment:
+      SCALEPULSE_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-scalepulse}:${POSTGRES_PASSWORD:-local-only-change-this}@postgres:5432/${POSTGRES_DB:-scalepulse}
+      SCALEPULSE_INGEST_URL: http://ingest:8010
+      SCALEPULSE_INGEST_TOKEN: ${SCALEPULSE_INGEST_TOKEN:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ingest:
         condition: service_healthy
     restart: unless-stopped
 

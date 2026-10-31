@@ -1,11 +1,10 @@
 from collections.abc import Iterator
 
 import pytest
-from fastapi.testclient import TestClient
-from pydantic import SecretStr
-
 from app.core.config import Settings
 from app.main import create_app
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 LATENCY_HEADER = "x-scalepulse-latency-ms"
 

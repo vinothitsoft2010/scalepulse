@@ -3,9 +3,8 @@ import json
 import os
 import uuid
 
-from redis.asyncio import Redis
-
 from app.core.rate_limit import RedisSlidingWindowLimiter
+from redis.asyncio import Redis
 
 
 def test_sliding_window_is_atomic_under_concurrency() -> None:
@@ -22,6 +21,7 @@ def test_sliding_window_is_atomic_under_concurrency() -> None:
                 json.dumps(
                     {
                         "api_key_id": str(uuid.uuid4()),
+                        "tenant_id": str(uuid.uuid4()),
                         "policy_id": str(uuid.uuid4()),
                         "request_limit": 10,
                         "window_ms": 500,

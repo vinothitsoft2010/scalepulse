@@ -1,0 +1,19 @@
+[project]
+name = "scalepulse-query"
+version = "0.1.0"
+description = "ScalePulse telemetry query service."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "httpx>=0.28",
+    "psycopg[binary]>=3.2",
+    "scalepulse-proto>=0.1.0",
+    "sqlalchemy[asyncio]>=2.0",
+    "uvicorn[standard]>=0.32",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+scalepulse-proto = { workspace = true }

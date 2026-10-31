@@ -1,0 +1,19 @@
+{
+  "type": "record",
+  "name": "TelemetryEvent",
+  "namespace": "scalepulse.telemetry",
+  "fields": [
+    { "name": "event_id", "type": "bytes" },
+    { "name": "tenant_id", "type": "bytes" },
+    { "name": "api_key_id", "type": "bytes" },
+    { "name": "occurred_at", "type": { "type": "long", "logicalType": "timestamp-micros" } },
+    { "name": "route_template", "type": "string" },
+    { "name": "method", "type": "string" },
+    { "name": "status_code", "type": "int" },
+    { "name": "latency_microseconds", "type": "long" },
+    { "name": "request_bytes", "type": "long" },
+    { "name": "response_bytes", "type": "long" },
+    { "name": "outcome", "type": { "type": "enum", "name": "RequestOutcome", "symbols": ["UNSPECIFIED", "ALLOWED", "RATE_LIMITED", "UPSTREAM_ERROR"] } },
+    { "name": "trace_id", "type": "bytes" }
+  ]
+}

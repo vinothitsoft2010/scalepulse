@@ -7,6 +7,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.115",
     "psycopg[binary]>=3.2",
+    "protobuf>=5.29",
     "redis[hiredis]>=5.2",
     "sqlalchemy[asyncio]>=2.0",
     "uvicorn[standard]>=0.32",
@@ -16,23 +17,37 @@ dependencies = [
 [dependency-groups]
 dev = [
     "alembic>=1.15",
+    "duckdb>=1.2",
+    "fastavro>=1.9",
+    "grpcio-tools>=1.68",
+    "jsonschema>=4.22",
     "pytest>=8.3",
     "httpx2>=2.13",
     "locust>=2.32",
+    "pytz>=2024.1",
     "ruff>=0.8",
 ]
 
 [tool.uv]
 package = false
 
+[tool.uv.workspace]
+members = ["packages/scalepulse-proto", "services/gateway", "services/ingest", "services/query"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+extend-exclude = ["packages/scalepulse-proto/src/scalepulse_proto"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "ASYNC"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests/unit"]
-pythonpath = ["."]
+pythonpath = [
+    "services/gateway",
+    "services/ingest",
+    "services/query",
+    "packages/scalepulse-proto/src",
+]
 addopts = "-ra -q"

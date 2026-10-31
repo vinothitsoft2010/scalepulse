@@ -1,8 +1,10 @@
-.PHONY: install run run-prod test test-integration lint fmt bench docker-up docker-down postgres-up cassandra-up redis-up rate-limit-up data-up db-migrate cassandra-schema data-init data-down data-status db-shell cassandra-shell
+.PHONY: install run run-prod run-ingest run-query test test-integration lint fmt bench storage-bench index-bench column-bench proto proto-check serialization-bench replay docker-up docker-down postgres-up cassandra-up redis-up rate-limit-up data-up db-migrate db-migrate-ingest db-migrate-query cassandra-schema data-init data-down data-status db-shell cassandra-shell
 
 WORKERS ?= 4
 PORT ?= 8000
 USERS ?= 200
+ROWS ?= 10000
+TRIALS ?= 3
 SPAWN_RATE ?= 50
 DURATION ?= 60s
 HOST ?= http://localhost:$(PORT)
@@ -12,19 +14,27 @@ DATABASE_URL ?= postgresql+psycopg://scalepulse:local-only-change-this@localhost
 REDIS_URL ?= redis://localhost:6379/0
 
 install:
-	uv sync
+	uv sync --all-packages
 
 run:
 	@set -a; if [ -f .env ]; then . ./.env; fi; set +a; \
 	SCALEPULSE_DATABASE_URL="$${SCALEPULSE_DATABASE_URL:-$(DATABASE_URL)}" \
 	SCALEPULSE_REDIS_URL="$${SCALEPULSE_REDIS_URL:-$(REDIS_URL)}" \
-	uv run uvicorn app.main:app --reload --host 0.0.0.0 --port $(PORT)
+	PYTHONPATH=services/gateway:packages/scalepulse-proto/src uv run uvicorn app.main:app --reload --host 0.0.0.0 --port $(PORT)
 
 run-prod:
 	@set -a; if [ -f .env ]; then . ./.env; fi; set +a; \
 	SCALEPULSE_DATABASE_URL="$${SCALEPULSE_DATABASE_URL:-$(DATABASE_URL)}" \
 	SCALEPULSE_REDIS_URL="$${SCALEPULSE_REDIS_URL:-$(REDIS_URL)}" \
-	uv run uvicorn app.main:app --host 0.0.0.0 --port $(PORT) --workers $(WORKERS) --no-access-log
+	PYTHONPATH=services/gateway:packages/scalepulse-proto/src uv run uvicorn app.main:app --host 0.0.0.0 --port $(PORT) --workers $(WORKERS) --no-access-log
+
+run-ingest:
+	@set -a; if [ -f .env ]; then . ./.env; fi; set +a; \
+	PYTHONPATH=services/ingest:packages/scalepulse-proto/src uv run uvicorn scalepulse_ingest.main:app --host 0.0.0.0 --port 8010
+
+run-query:
+	@set -a; if [ -f .env ]; then . ./.env; fi; set +a; \
+	PYTHONPATH=services/query:packages/scalepulse-proto/src uv run uvicorn scalepulse_query.main:app --host 0.0.0.0 --port 8020
 
 test:
 	uv run pytest
@@ -47,6 +57,50 @@ bench:
 		-u $(USERS) -r $(SPAWN_RATE) -t $(DURATION) --host $(HOST) \
 		--csv benchmarks/results/$(NAME)
 
+storage-bench: postgres-up cassandra-schema
+	@set -a; if [ -f .env ]; then . ./.env; fi; set +a; \
+	SCALEPULSE_DATABASE_URL="$${SCALEPULSE_DATABASE_URL:-$(DATABASE_URL)}" \
+	uv run python scripts/storage_engine_bench.py --rows $(ROWS)
+
+index-bench: postgres-up
+	@set -a; if [ -f .env ]; then . ./.env; fi; set +a; \
+	SCALEPULSE_DATABASE_URL="$${SCALEPULSE_DATABASE_URL:-$(DATABASE_URL)}" \
+	uv run python scripts/index_bench.py --rows $(ROWS) --trials $(TRIALS)
+
+column-bench: postgres-up
+	@set -a; if [ -f .env ]; then . ./.env; fi; set +a; \
+	SCALEPULSE_DATABASE_URL="$${SCALEPULSE_DATABASE_URL:-$(DATABASE_URL)}" \
+	uv run python scripts/row_column_bench.py --rows $(ROWS)
+
+PROTO_FILES = proto/scalepulse/v1/telemetry.proto proto/scalepulse/v2/telemetry.proto
+
+proto:
+	mkdir -p packages/scalepulse-proto/src/scalepulse_proto
+	uv run python -m grpc_tools.protoc -I proto --python_out=packages/scalepulse-proto/src/scalepulse_proto $(PROTO_FILES)
+	touch packages/scalepulse-proto/src/scalepulse_proto/scalepulse/__init__.py \
+		packages/scalepulse-proto/src/scalepulse_proto/scalepulse/v1/__init__.py \
+		packages/scalepulse-proto/src/scalepulse_proto/scalepulse/v2/__init__.py
+
+proto-check:
+	@tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	uv run python -m grpc_tools.protoc -I proto --python_out="$$tmp" $(PROTO_FILES); \
+	diff -u packages/scalepulse-proto/src/scalepulse_proto/scalepulse/v1/telemetry_pb2.py "$$tmp/scalepulse/v1/telemetry_pb2.py"; \
+	diff -u packages/scalepulse-proto/src/scalepulse_proto/scalepulse/v2/telemetry_pb2.py "$$tmp/scalepulse/v2/telemetry_pb2.py"
+
+serialization-bench: proto-check
+	uv run python -m scripts.serialization_bench --rows $(ROWS)
+
+replay:
+	@token_override="$${SCALEPULSE_INGEST_TOKEN:-}"; \
+	set -a; if [ -f .env ]; then . ./.env; fi; set +a; \
+	if [ -n "$$token_override" ]; then SCALEPULSE_INGEST_TOKEN="$$token_override"; fi; \
+	set -e; trap 'docker compose start query >/dev/null' EXIT; \
+	docker compose stop query; \
+	SCALEPULSE_DATABASE_URL="$${SCALEPULSE_DATABASE_URL:-$(DATABASE_URL)}" \
+	SCALEPULSE_INGEST_URL="$${SCALEPULSE_INGEST_URL:-http://localhost:8010}" \
+	PYTHONPATH=services/query:packages/scalepulse-proto/src \
+	uv run python scripts/replay_projection.py
+
 docker-up:
 	$(MAKE) rate-limit-up
 
@@ -56,8 +110,8 @@ docker-down:
 redis-up:
 	docker compose up -d --wait redis
 
-rate-limit-up: db-migrate
-	docker compose --profile data up --build -d --wait gateway postgres redis
+rate-limit-up: db-migrate db-migrate-ingest db-migrate-query
+	docker compose --profile data up --build -d --wait gateway ingest query postgres redis
 
 postgres-up:
 	docker compose --profile data up -d --wait postgres
@@ -71,6 +125,14 @@ data-up:
 db-migrate: postgres-up
 	set -a; if [ -f .env ]; then . ./.env; fi; set +a; \
 	SCALEPULSE_DATABASE_URL="$${SCALEPULSE_DATABASE_URL:-$(DATABASE_URL)}" uv run alembic upgrade head
+
+db-migrate-ingest: postgres-up
+	set -a; if [ -f .env ]; then . ./.env; fi; set +a; \
+	SCALEPULSE_DATABASE_URL="$${SCALEPULSE_DATABASE_URL:-$(DATABASE_URL)}" uv run alembic -c services/ingest/alembic.ini upgrade head
+
+db-migrate-query: postgres-up
+	set -a; if [ -f .env ]; then . ./.env; fi; set +a; \
+	SCALEPULSE_DATABASE_URL="$${SCALEPULSE_DATABASE_URL:-$(DATABASE_URL)}" uv run alembic -c services/query/alembic.ini upgrade head
 
 cassandra-schema: cassandra-up
 	docker compose --profile data run --rm cassandra-schema

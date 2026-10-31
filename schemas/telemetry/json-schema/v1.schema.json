@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://scalepulse.local/schemas/telemetry/v1.json",
+  "title": "ScalePulse Telemetry Event v1",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "event_id": { "type": "string", "format": "uuid" },
+    "tenant_id": { "type": "string", "format": "uuid" },
+    "api_key_id": { "type": "string", "format": "uuid" },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "route_template": { "type": "string" },
+    "method": { "type": "string" },
+    "status_code": { "type": "integer", "minimum": 0, "maximum": 599 },
+    "latency_microseconds": { "type": "integer", "minimum": 0 },
+    "request_bytes": { "type": "integer", "minimum": 0 },
+    "response_bytes": { "type": "integer", "minimum": 0 },
+    "outcome": { "enum": ["UNSPECIFIED", "ALLOWED", "RATE_LIMITED", "UPSTREAM_ERROR"] },
+    "trace_id": { "type": "string", "pattern": "^[0-9a-f]{32}$" }
+  },
+  "required": ["event_id", "tenant_id", "api_key_id", "occurred_at", "route_template", "method", "status_code", "latency_microseconds", "request_bytes", "response_bytes", "outcome", "trace_id"]
+}
