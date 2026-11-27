@@ -6,6 +6,7 @@ from uuid import UUID
 
 import psycopg
 from fastapi.testclient import TestClient
+from redis import Redis
 from scalepulse_ingest.main import create_app as create_ingest_app
 from scalepulse_proto.scalepulse.v2 import telemetry_pb2
 from scalepulse_query.main import create_app as create_query_app
@@ -77,16 +78,37 @@ def test_ingest_feed_projects_to_query_read_model_idempotently() -> None:
 
     start = datetime.now(UTC).replace(second=0, microsecond=0) - timedelta(minutes=1)
     end = start + timedelta(minutes=3)
-    query_settings = {"database_url": database_url}
+    redis_url = os.getenv("SCALEPULSE_REDIS_URL", "redis://localhost:6379/0")
+    query_settings = {"database_url": database_url, "redis_url": redis_url}
     with TestClient(create_query_app(**query_settings)) as query:
         response = query.get(
             f"/api/v1/tenants/{tenant_id}/stats",
             params={"start": start.isoformat(), "end": end.isoformat()},
         )
+        cached_response = query.get(
+            f"/api/v1/tenants/{tenant_id}/stats",
+            params={"start": start.isoformat(), "end": end.isoformat()},
+        )
     assert response.status_code == 200, response.text
-    rows = response.json()
+    response_rows = response.json()
+    cached_rows = cached_response.json()
+    differences = {
+        key: (response_rows[0].get(key), cached_rows[0].get(key))
+        for key in response_rows[0]
+        if response_rows[0].get(key) != cached_rows[0].get(key)
+    }
+    assert cached_rows == response_rows, differences
+    rows = response_rows
     assert len(rows) == 1
     assert rows[0]["request_count"] == 2
     assert rows[0]["error_count"] == 1
     assert int(rows[0]["latency_sum_microseconds"]) == 4000
     assert rows[0]["max_latency_microseconds"] == 3000
+
+    cache_key = f"query:tenant-stats:{tenant_id}:{start.isoformat()}:{end.isoformat()}:100"
+    cache = Redis.from_url(redis_url, decode_responses=True)
+    try:
+        assert cache.get(cache_key) is not None
+    finally:
+        cache.delete(cache_key)
+        cache.close()

@@ -22,6 +22,8 @@ services:
       SCALEPULSE_TELEMETRY_QUEUE_SIZE: ${SCALEPULSE_TELEMETRY_QUEUE_SIZE:-4096}
       SCALEPULSE_TELEMETRY_BATCH_SIZE: ${SCALEPULSE_TELEMETRY_BATCH_SIZE:-200}
       SCALEPULSE_TELEMETRY_FLUSH_INTERVAL_MS: ${SCALEPULSE_TELEMETRY_FLUSH_INTERVAL_MS:-100}
+      SCALEPULSE_TELEMETRY_CIRCUIT_FAILURE_THRESHOLD: ${SCALEPULSE_TELEMETRY_CIRCUIT_FAILURE_THRESHOLD:-5}
+      SCALEPULSE_TELEMETRY_CIRCUIT_RESET_TIMEOUT_SECONDS: ${SCALEPULSE_TELEMETRY_CIRCUIT_RESET_TIMEOUT_SECONDS:-10}
     depends_on:
       postgres:
         condition: service_healthy
@@ -39,6 +41,7 @@ services:
     environment:
       SCALEPULSE_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-scalepulse}:${POSTGRES_PASSWORD:-local-only-change-this}@postgres:5432/${POSTGRES_DB:-scalepulse}
       SCALEPULSE_INGEST_TOKEN: ${SCALEPULSE_INGEST_TOKEN:-}
+      SCALEPULSE_KAFKA_BOOTSTRAP_SERVERS: ${SCALEPULSE_KAFKA_BOOTSTRAP_SERVERS:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -55,10 +58,15 @@ services:
       SCALEPULSE_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-scalepulse}:${POSTGRES_PASSWORD:-local-only-change-this}@postgres:5432/${POSTGRES_DB:-scalepulse}
       SCALEPULSE_INGEST_URL: http://ingest:8010
       SCALEPULSE_INGEST_TOKEN: ${SCALEPULSE_INGEST_TOKEN:-}
+      SCALEPULSE_KAFKA_BOOTSTRAP_SERVERS: ${SCALEPULSE_KAFKA_BOOTSTRAP_SERVERS:-}
+      SCALEPULSE_REDIS_URL: redis://redis:6379/0
+      SCALEPULSE_QUERY_CACHE_TTL_SECONDS: ${SCALEPULSE_QUERY_CACHE_TTL_SECONDS:-2}
     depends_on:
       postgres:
         condition: service_healthy
       ingest:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     restart: unless-stopped
 
@@ -134,7 +142,111 @@ services:
     volumes:
       - ./db/cassandra/telemetry.cql:/schema/telemetry.cql:ro
 
+  postgres-primary:
+    image: postgres:17-alpine
+    profiles: [replication]
+    environment:
+      POSTGRES_DB: ${SCALEPULSE_REPLICATION_DB:-scalepulse_replication}
+      POSTGRES_USER: ${SCALEPULSE_REPLICATION_POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${SCALEPULSE_REPLICATION_POSTGRES_PASSWORD:-replication-local-postgres}
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_wal_senders=10
+      - -c
+      - max_replication_slots=10
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - postgres_primary_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  postgres-replica:
+    image: postgres:17-alpine
+    profiles: [replication]
+    environment:
+      POSTGRES_DB: ${SCALEPULSE_REPLICATION_DB:-scalepulse_replication}
+      POSTGRES_USER: ${SCALEPULSE_REPLICATION_POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${SCALEPULSE_REPLICATION_POSTGRES_PASSWORD:-replication-local-postgres}
+    ports:
+      - "127.0.0.1:55433:5432"
+    volumes:
+      - postgres_replica_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  replication-setup:
+    image: postgres:17-alpine
+    profiles: [replication]
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+      postgres-replica:
+        condition: service_healthy
+    environment:
+      POSTGRES_DB: ${SCALEPULSE_REPLICATION_DB:-scalepulse_replication}
+      POSTGRES_USER: ${SCALEPULSE_REPLICATION_POSTGRES_USER:-postgres}
+      SCALEPULSE_REPLICATION_POSTGRES_PASSWORD: ${SCALEPULSE_REPLICATION_POSTGRES_PASSWORD:-replication-local-postgres}
+      SCALEPULSE_REPLICATION_USER_PASSWORD: ${SCALEPULSE_REPLICATION_USER_PASSWORD:-replication-local-user}
+    entrypoint: ["/bin/sh", "/replication/setup-replica.sh"]
+    volumes:
+      - ./scripts/replication/setup-replica.sh:/replication/setup-replica.sh:ro
+
+  kafka:
+    image: apache/kafka:4.1.1
+    profiles: [streaming]
+    environment:
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    ports:
+      - "127.0.0.1:9092:9092"
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      start_period: 30s
+      retries: 12
+    restart: unless-stopped
+
+  kafka-topics:
+    image: apache/kafka:4.1.1
+    profiles: [streaming]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "-ec"]
+    command:
+      - |
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic telemetry.events.v2 --partitions 1 --replication-factor 1
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic telemetry.dlq.v1 --partitions 1 --replication-factor 1
+
 volumes:
   postgres_data:
   cassandra_data:
   redis_data:
+  postgres_primary_data:
+  postgres_replica_data:
+  kafka_data:

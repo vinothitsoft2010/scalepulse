@@ -50,7 +50,11 @@ async def append_events(request: Request) -> dict[str, int]:
         raise HTTPException(status_code=422, detail="batch_event_count_out_of_range")
 
     try:
-        return await append_batch(get_engine(request), list(batch.events))
+        return await append_batch(
+            get_engine(request),
+            list(batch.events),
+            publish_to_kafka=request.app.state.kafka_enabled,
+        )
     except InvalidTelemetryEvent as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     except SQLAlchemyError as error:

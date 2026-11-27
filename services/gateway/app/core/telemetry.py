@@ -6,6 +6,8 @@ from uuid import UUID
 import httpx
 from scalepulse_proto.scalepulse.v2 import telemetry_pb2
 
+from app.core.circuit_breaker import CircuitBreaker
+
 logger = logging.getLogger(__name__)
 
 
@@ -17,6 +19,8 @@ class TelemetryEmitter:
         queue_size: int = 4096,
         batch_size: int = 200,
         flush_interval_ms: int = 100,
+        circuit_failure_threshold: int = 5,
+        circuit_reset_timeout_seconds: float = 10,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self.ingest_url = ingest_url.rstrip("/")
@@ -25,6 +29,10 @@ class TelemetryEmitter:
         self.batch_size = batch_size
         self.flush_interval = flush_interval_ms / 1000
         self.dropped_events = 0
+        self.circuit = CircuitBreaker(
+            failure_threshold=circuit_failure_threshold,
+            reset_timeout_seconds=circuit_reset_timeout_seconds,
+        )
         self._client = httpx.AsyncClient(timeout=2, transport=transport)
 
     def offer(self, event: telemetry_pb2.TelemetryEvent) -> bool:
@@ -48,6 +56,12 @@ class TelemetryEmitter:
                     batch.append(await asyncio.wait_for(self.queue.get(), remaining))
                 except TimeoutError:
                     break
+            if not self.circuit.allow_request():
+                self.dropped_events += len(batch)
+                logger.warning("telemetry circuit open; dropped=%d", len(batch))
+                for _ in batch:
+                    self.queue.task_done()
+                continue
             try:
                 envelope = telemetry_pb2.TelemetryBatch(events=batch)
                 response = await self._client.post(
@@ -59,11 +73,13 @@ class TelemetryEmitter:
                     },
                 )
                 response.raise_for_status()
-            except (httpx.HTTPError, asyncio.CancelledError):
+                self.circuit.record_success()
+            except asyncio.CancelledError:
+                raise
+            except httpx.HTTPError:
+                self.circuit.record_failure()
                 self.dropped_events += len(batch)
                 logger.warning("telemetry batch delivery failed; dropped=%d", len(batch))
-                if asyncio.current_task() and asyncio.current_task().cancelling():
-                    raise
             finally:
                 for _ in batch:
                     self.queue.task_done()

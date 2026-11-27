@@ -45,6 +45,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 queue_size=settings.telemetry_queue_size,
                 batch_size=settings.telemetry_batch_size,
                 flush_interval_ms=settings.telemetry_flush_interval_ms,
+                circuit_failure_threshold=settings.telemetry_circuit_failure_threshold,
+                circuit_reset_timeout_seconds=settings.telemetry_circuit_reset_timeout_seconds,
             )
             telemetry_worker = asyncio.create_task(emitter.run())
         app.state.telemetry_emitter = emitter

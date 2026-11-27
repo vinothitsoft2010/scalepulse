@@ -39,6 +39,10 @@ def test_event_append_idempotency_order_and_append_only() -> None:
         make_event(tenant_id, uuid.uuid4(), "/api/v1/resource/two"),
     ]
     batch = telemetry_pb2.TelemetryBatch(events=events).SerializeToString()
+    with psycopg.connect(database_url.replace("+psycopg", "")) as connection:
+        start_position = connection.execute(
+            "SELECT last_position FROM ingest.feed_position WHERE singleton = true"
+        ).fetchone()[0]
 
     with TestClient(create_app(database_url, token)) as client:
         unauthorized = client.post(
@@ -62,7 +66,10 @@ def test_event_append_idempotency_order_and_append_only() -> None:
         assert duplicate.json()["accepted"] == 0
         assert duplicate.json()["duplicates"] == 2
 
-        feed = client.get("/internal/v1/events?after_position=0&limit=100", headers=headers)
+        feed = client.get(
+            f"/internal/v1/events?after_position={start_position}&limit=100",
+            headers=headers,
+        )
         assert feed.status_code == 200, feed.text
         by_id = {row["event_id"]: row for row in feed.json()["events"]}
         first = by_id[str(uuid.UUID(bytes=events[0].event_id))]

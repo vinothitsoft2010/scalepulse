@@ -15,7 +15,18 @@ query services.
 - Optional best-effort telemetry emission, protobuf ingest, append-only PostgreSQL event storage,
   and a CQRS query projection. Telemetry is disabled by default.
 
-Kafka integration and Cassandra analytics persistence remain deferred.
+Kafka integration is optional through the local KRaft streaming profile; Cassandra analytics persistence remains deferred.
+
+An AWS VPC/subnet Terraform scaffold is under `infra/aws`. It has not been applied; NAT gateways are
+disabled by default, and enabling cloud resources can incur charges. Review `terraform plan` and
+provider/region settings before any apply.
+
+The query service caches tenant statistics in Redis for a short configurable TTL. PostgreSQL remains
+the source of truth; on cache failure the query service falls back to Postgres.
+
+An optional single-node Kafka KRaft lab is available with `make kafka-topics`. It creates the
+`telemetry.events.v2` and `telemetry.dlq.v1` topics; one broker and replication factor one are for
+local learning only, not a highly available deployment.
 
 ## Quickstart
 
@@ -37,6 +48,10 @@ Run `make test-integration` with Redis running to verify the atomic concurrent l
 query (8020), PostgreSQL, and Redis with persistent volumes. Cassandra is optional; start it with
 `make cassandra-up` and apply its schema with `make cassandra-schema`. `make docker-down` stops the
 services but preserves volumes.
+
+To enable the local Kafka broker and route ingest outbox events through Kafka, set a private
+`SCALEPULSE_INGEST_TOKEN` and run `make streaming-up`. The Kafka broker/topics persist in a named
+volume. This one-broker, one-partition setup is for local learning, not production HA.
 
 To enable best-effort telemetry locally, configure a private `SCALEPULSE_INGEST_TOKEN` and set
 `SCALEPULSE_TELEMETRY_ENABLED=true` in `.env`, then run `make docker-up`. Events use a bounded queue
@@ -75,6 +90,9 @@ without printing it in the command output.
 Study notes and the historical Day 1 benchmark live separately in [docs](docs/README.md). The
 sliding-window design, cache behavior, and trade-offs are described in
 [docs/rate-limiting.md](docs/rate-limiting.md).
+
+Architecture decisions are indexed in [docs/adr](docs/adr/README.md). The AWS network Terraform
+scaffold is under `infra/aws`; it has not been applied, and optional NAT gateways incur charges.
 
 Import the [Bruno-compatible API collection](bruno/ScalePulse.postman_collection.json) to explore
 the gateway endpoints.

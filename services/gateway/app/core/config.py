@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     telemetry_queue_size: int = Field(default=4096, ge=1, le=100_000)
     telemetry_batch_size: int = Field(default=200, ge=1, le=500)
     telemetry_flush_interval_ms: int = Field(default=100, ge=1, le=10_000)
+    telemetry_circuit_failure_threshold: int = Field(default=5, ge=1, le=100)
+    telemetry_circuit_reset_timeout_seconds: float = Field(default=10, gt=0, le=300)
 
     @field_validator("admin_token")
     @classmethod

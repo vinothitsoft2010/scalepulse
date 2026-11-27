@@ -23,7 +23,9 @@ def validate_event(event: telemetry_pb2.TelemetryEvent) -> tuple[uuid.UUID, uuid
 
 
 async def append_batch(
-    engine: AsyncEngine, events: list[telemetry_pb2.TelemetryEvent]
+    engine: AsyncEngine,
+    events: list[telemetry_pb2.TelemetryEvent],
+    publish_to_kafka: bool = False,
 ) -> dict[str, int]:
     validated = [(event, *validate_event(event)) for event in events]
     accepted = 0
@@ -74,6 +76,25 @@ async def append_batch(
                     "payload": event.SerializeToString(),
                 },
             )
+            if publish_to_kafka:
+                stored_event = telemetry_pb2.StoredTelemetryEvent(
+                    global_position=position,
+                    stream_id=stream_id.bytes,
+                    stream_version=stream_version,
+                    event=event,
+                )
+                await connection.execute(
+                    text(
+                        "INSERT INTO ingest.kafka_outbox "
+                        "(global_position, tenant_id, payload) "
+                        "VALUES (:global_position, :tenant_id, :payload)"
+                    ),
+                    {
+                        "global_position": position,
+                        "tenant_id": stream_id,
+                        "payload": stored_event.SerializeToString(),
+                    },
+                )
             accepted += 1
 
         if accepted:

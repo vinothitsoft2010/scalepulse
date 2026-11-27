@@ -25,17 +25,19 @@ _sym_db = _symbol_database.Default()
 from google.protobuf import timestamp_pb2 as google_dot_protobuf_dot_timestamp__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x1dscalepulse/v2/telemetry.proto\x12\x17scalepulse.telemetry.v2\x1a\x1fgoogle/protobuf/timestamp.proto\"\xf0\x02\n\x0eTelemetryEvent\x12\x10\n\x08\x65vent_id\x18\x01 \x01(\x0c\x12\x11\n\ttenant_id\x18\x02 \x01(\x0c\x12\x12\n\napi_key_id\x18\x03 \x01(\x0c\x12/\n\x0boccurred_at\x18\x04 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x16\n\x0eroute_template\x18\x05 \x01(\t\x12\x0e\n\x06method\x18\x06 \x01(\t\x12\x13\n\x0bstatus_code\x18\x07 \x01(\r\x12\x1c\n\x14latency_microseconds\x18\x08 \x01(\x04\x12\x15\n\rrequest_bytes\x18\t \x01(\x04\x12\x16\n\x0eresponse_bytes\x18\n \x01(\x04\x12\x38\n\x07outcome\x18\x0b \x01(\x0e\x32\'.scalepulse.telemetry.v2.RequestOutcome\x12\x10\n\x08trace_id\x18\x0c \x01(\x0c\x12\x18\n\x10producer_version\x18\x0e \x01(\tJ\x04\x08\r\x10\x0e\"I\n\x0eTelemetryBatch\x12\x37\n\x06\x65vents\x18\x01 \x03(\x0b\x32\'.scalepulse.telemetry.v2.TelemetryEvent*\x94\x01\n\x0eRequestOutcome\x12\x1f\n\x1bREQUEST_OUTCOME_UNSPECIFIED\x10\x00\x12\x1b\n\x17REQUEST_OUTCOME_ALLOWED\x10\x01\x12 \n\x1cREQUEST_OUTCOME_RATE_LIMITED\x10\x02\x12\"\n\x1eREQUEST_OUTCOME_UPSTREAM_ERROR\x10\x03\x62\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x1dscalepulse/v2/telemetry.proto\x12\x17scalepulse.telemetry.v2\x1a\x1fgoogle/protobuf/timestamp.proto\"\xf0\x02\n\x0eTelemetryEvent\x12\x10\n\x08\x65vent_id\x18\x01 \x01(\x0c\x12\x11\n\ttenant_id\x18\x02 \x01(\x0c\x12\x12\n\napi_key_id\x18\x03 \x01(\x0c\x12/\n\x0boccurred_at\x18\x04 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x16\n\x0eroute_template\x18\x05 \x01(\t\x12\x0e\n\x06method\x18\x06 \x01(\t\x12\x13\n\x0bstatus_code\x18\x07 \x01(\r\x12\x1c\n\x14latency_microseconds\x18\x08 \x01(\x04\x12\x15\n\rrequest_bytes\x18\t \x01(\x04\x12\x16\n\x0eresponse_bytes\x18\n \x01(\x04\x12\x38\n\x07outcome\x18\x0b \x01(\x0e\x32\'.scalepulse.telemetry.v2.RequestOutcome\x12\x10\n\x08trace_id\x18\x0c \x01(\x0c\x12\x18\n\x10producer_version\x18\x0e \x01(\tJ\x04\x08\r\x10\x0e\"I\n\x0eTelemetryBatch\x12\x37\n\x06\x65vents\x18\x01 \x03(\x0b\x32\'.scalepulse.telemetry.v2.TelemetryEvent\"\x92\x01\n\x14StoredTelemetryEvent\x12\x17\n\x0fglobal_position\x18\x01 \x01(\x04\x12\x11\n\tstream_id\x18\x02 \x01(\x0c\x12\x16\n\x0estream_version\x18\x03 \x01(\x04\x12\x36\n\x05\x65vent\x18\x04 \x01(\x0b\x32\'.scalepulse.telemetry.v2.TelemetryEvent*\x94\x01\n\x0eRequestOutcome\x12\x1f\n\x1bREQUEST_OUTCOME_UNSPECIFIED\x10\x00\x12\x1b\n\x17REQUEST_OUTCOME_ALLOWED\x10\x01\x12 \n\x1cREQUEST_OUTCOME_RATE_LIMITED\x10\x02\x12\"\n\x1eREQUEST_OUTCOME_UPSTREAM_ERROR\x10\x03\x62\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
 _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'scalepulse.v2.telemetry_pb2', _globals)
 if not _descriptor._USE_C_DESCRIPTORS:
   DESCRIPTOR._loaded_options = None
-  _globals['_REQUESTOUTCOME']._serialized_start=538
-  _globals['_REQUESTOUTCOME']._serialized_end=686
+  _globals['_REQUESTOUTCOME']._serialized_start=687
+  _globals['_REQUESTOUTCOME']._serialized_end=835
   _globals['_TELEMETRYEVENT']._serialized_start=92
   _globals['_TELEMETRYEVENT']._serialized_end=460
   _globals['_TELEMETRYBATCH']._serialized_start=462
   _globals['_TELEMETRYBATCH']._serialized_end=535
+  _globals['_STOREDTELEMETRYEVENT']._serialized_start=538
+  _globals['_STOREDTELEMETRYEVENT']._serialized_end=684
 # @@protoc_insertion_point(module_scope)

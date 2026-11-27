@@ -31,3 +31,10 @@ message TelemetryEvent {
 message TelemetryBatch {
   repeated TelemetryEvent events = 1;
 }
+
+message StoredTelemetryEvent {
+  uint64 global_position = 1;
+  bytes stream_id = 2;
+  uint64 stream_version = 3;
+  TelemetryEvent event = 4;
+}

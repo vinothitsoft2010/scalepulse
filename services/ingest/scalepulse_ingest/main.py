@@ -1,3 +1,4 @@
+import asyncio
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -7,6 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from scalepulse_ingest.api import router
+from scalepulse_ingest.kafka_outbox import relay_outbox
 
 
 def create_app(
@@ -17,6 +19,7 @@ def create_app(
     internal_token = (
         internal_token if internal_token is not None else os.environ.get("SCALEPULSE_INGEST_TOKEN")
     )
+    kafka_bootstrap_servers = os.environ.get("SCALEPULSE_KAFKA_BOOTSTRAP_SERVERS")
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -25,9 +28,19 @@ def create_app(
         )
         app.state.database_engine = engine
         app.state.internal_token = internal_token
+        app.state.kafka_enabled = bool(kafka_bootstrap_servers)
+        relay_task: asyncio.Task[None] | None = None
+        if engine is not None and kafka_bootstrap_servers:
+            relay_task = asyncio.create_task(relay_outbox(engine, kafka_bootstrap_servers))
         try:
             yield
         finally:
+            if relay_task is not None:
+                relay_task.cancel()
+                try:
+                    await relay_task
+                except asyncio.CancelledError:
+                    pass
             if engine is not None:
                 await engine.dispose()
 
